@@ -32,29 +32,29 @@ export async function addActivity(handle:string,action:string,summary:string){
 export async function getFeedSnapshot(session:string):Promise<FeedSnapshot>{
  const redis=db();
  const [profile,postIds,commentIds,config,personas,activityIds,acks,saved]=await Promise.all([
-  getProfileForMember(session),redis.zrange<string>(REDIS_KEYS.posts,0,99,{rev:true}),redis.zrange<string>(REDIS_KEYS.comments,0,499,{rev:true}),
-  getConfig(),redis.get<BotPersona[]>(REDIS_KEYS.personas),redis.zrange<string>(REDIS_KEYS.activity,0,19,{rev:true}),
-  redis.smembers<string>(ackMemberKey(session)),redis.smembers<string>(vaultKey(session))
+  getProfileForMember(session),redis.zrange<string[]>(REDIS_KEYS.posts,0,99,{rev:true}),redis.zrange<string[]>(REDIS_KEYS.comments,0,499,{rev:true}),
+  getConfig(),redis.get<BotPersona[]>(REDIS_KEYS.personas),redis.zrange<string[]>(REDIS_KEYS.activity,0,19,{rev:true}),
+  redis.smembers<string[]>(ackMemberKey(session)),redis.smembers<string[]>(vaultKey(session))
  ]);
  const [posts,comments,activity]=await Promise.all([
-  postIds.length?redis.mget<Post>(...postIds.map(postKey)):Promise.resolve([]),
-  commentIds.length?redis.mget<Comment>(...commentIds.map(commentKey)):Promise.resolve([]),
-  activityIds.length?redis.mget<BotActivity>(...activityIds.map(key=>`phantom:v1:activity-item:${key}`)):Promise.resolve([])
+  postIds.length?redis.mget<Post[]>(...postIds.map(postKey)):Promise.resolve([]),
+  commentIds.length?redis.mget<Comment[]>(...commentIds.map(commentKey)):Promise.resolve([]),
+  activityIds.length?redis.mget<BotActivity[]>(...activityIds.map(key=>`phantom:v1:activity-item:${key}`)):Promise.resolve([])
  ]);
  return{profile,posts:posts.filter((item):item is Post=>Boolean(item)),comments:comments.filter((item):item is Comment=>Boolean(item)),ackedPostIds:acks,bookmarkedPostIds:saved,personas:personas??BOT_PERSONAS,activity:activity.filter((item):item is BotActivity=>Boolean(item)),config,storageMode:"redis"};
 }
 export async function getAdminData(){
  const redis=db();
  const [postIds,commentIds,handles,config,activityIds,bans]=await Promise.all([
-  redis.zrange<string>(REDIS_KEYS.posts,0,999,{rev:true}),redis.zrange<string>(REDIS_KEYS.comments,0,999,{rev:true}),
-  redis.smembers<string>(REDIS_KEYS.handles),getConfig(),redis.zrange<string>(REDIS_KEYS.activity,0,49,{rev:true}),
+  redis.zrange<string[]>(REDIS_KEYS.posts,0,999,{rev:true}),redis.zrange<string[]>(REDIS_KEYS.comments,0,999,{rev:true}),
+  redis.smembers<string[]>(REDIS_KEYS.handles),getConfig(),redis.zrange<string[]>(REDIS_KEYS.activity,0,49,{rev:true}),
   redis.hgetall<Record<string,string>>(REDIS_KEYS.bans)
  ]);
  const [posts,comments,profiles,activity]=await Promise.all([
-  postIds.length?redis.mget<Post>(...postIds.map(postKey)):Promise.resolve([]),
-  commentIds.length?redis.mget<Comment>(...commentIds.map(commentKey)):Promise.resolve([]),
-  handles.length?redis.mget<Profile>(...handles.map(profileKey)):Promise.resolve([]),
-  activityIds.length?redis.mget<BotActivity>(...activityIds.map(key=>`phantom:v1:activity-item:${key}`)):Promise.resolve([])
+  postIds.length?redis.mget<Post[]>(...postIds.map(postKey)):Promise.resolve([]),
+  commentIds.length?redis.mget<Comment[]>(...commentIds.map(commentKey)):Promise.resolve([]),
+  handles.length?redis.mget<Profile[]>(...handles.map(profileKey)):Promise.resolve([]),
+  activityIds.length?redis.mget<BotActivity[]>(...activityIds.map(key=>`phantom:v1:activity-item:${key}`)):Promise.resolve([])
  ]);
  return{posts:posts.filter((x):x is Post=>Boolean(x)),comments:comments.filter((x):x is Comment=>Boolean(x)),profiles:profiles.filter((x):x is Profile=>Boolean(x)),bans:Object.entries(bans??{}).map(([handle,reason])=>({handle,reason,banned_at:""})),config,activity:activity.filter((x):x is BotActivity=>Boolean(x))};
 }
@@ -93,7 +93,7 @@ export async function seedDatabase(){
  const redis=db();await redis.set(REDIS_KEYS.personas,BOT_PERSONAS);let postsAdded=0,commentsAdded=0;
  for(const seed of SEED_POSTS){
   const previous=await redis.get<string>(seedPostKey(seed.seed_key)),postId=previous??id("botpost"),old=await redis.get<Post>(postKey(postId));
-  const oldComments=await redis.smembers<string>(commentIdsKey(postId));
+  const oldComments=await redis.smembers<string[]>(commentIdsKey(postId));
   if(oldComments.length){await redis.del(...oldComments.map(commentKey));await redis.zrem(REDIS_KEYS.comments,...oldComments);await redis.del(commentIdsKey(postId));}
   const createdAt=old?.created_at??new Date(Date.now()-postsAdded*75000).toISOString();
   const post:Post={id:postId,author_handle:seed.author_handle,author_badge:"SIMULATED NODE",is_bot:true,content:seed.content,code_snippet:seed.code_snippet??null,code_language:seed.code_language??null,tags:seed.tags,acks_count:0,is_pinned:old?.is_pinned??false,is_locked:old?.is_locked??false,created_at:createdAt};
@@ -107,7 +107,7 @@ export async function seedDatabase(){
  return{seededPosts:postsAdded,seededComments:commentsAdded,personas:BOT_PERSONAS.length};
 }
 export async function removePost(postId:string){
- const redis=db(),ids=await redis.smembers<string>(commentIdsKey(postId));
+ const redis=db(),ids=await redis.smembers<string[]>(commentIdsKey(postId));
  if(ids.length){await redis.del(...ids.map(commentKey));await redis.zrem(REDIS_KEYS.comments,...ids);}
  await redis.del(commentIdsKey(postId),postKey(postId),ackPostKey(postId));await redis.zrem(REDIS_KEYS.posts,postId);
 }
@@ -126,9 +126,9 @@ export async function unbanHandle(raw:string){await db().hdel(REDIS_KEYS.bans,cl
 export async function updateMemberBadge(raw:string,badge:Profile["badge"]){
  const redis=db(),handle=clean(raw),profile=await redis.get<Profile>(profileKey(handle));if(!profile)throw new Error("Profile not found.");
  await redis.set(profileKey(handle),{...profile,badge});
- const ids=await redis.zrange<string>(REDIS_KEYS.posts,0,999,{rev:true});
+ const ids=await redis.zrange<string[]>(REDIS_KEYS.posts,0,999,{rev:true});
  if(!ids.length)return;
- const posts=await redis.mget<Post>(...ids.map(postKey));
+ const posts=await redis.mget<Post[]>(...ids.map(postKey));
  await Promise.all(posts.filter((post):post is Post=>Boolean(post&&post.author_handle.toLowerCase()===handle&&!post.is_bot)).map(post=>redis.set(postKey(post.id),{...post,author_badge:badge})));
 }
 export async function triggerBotPost(){
@@ -146,7 +146,7 @@ export async function botTick(){
  const cooldown=config.bot_frequency==="slow"?1200:config.bot_frequency==="hyperactive"?180:480;
  const lock=await redis.set("phantom:v1:bot-tick-lock",String(Date.now()),{nx:true,ex:cooldown});
  if(lock!=="OK")return{ticked:false,reason:"cooldown"};
- const ids=await redis.zrange<string>(REDIS_KEYS.posts,0,99,{rev:true}),posts=ids.length?await redis.mget<Post>(...ids.map(postKey)):[];
+ const ids=await redis.zrange<string[]>(REDIS_KEYS.posts,0,99,{rev:true}),posts=ids.length?await redis.mget<Post[]>(...ids.map(postKey)):[];
  const targets=posts.filter((post):post is Post=>Boolean(post&&post.is_bot&&!post.is_locked));
  if(!targets.length)return{ticked:false,reason:"seed-required"};
  const target=targets[Math.floor(Math.random()*targets.length)];await triggerBotComment(target.id);
