@@ -17,7 +17,7 @@ async function main(){
  for(const seed of SEED_POSTS){
   const previous=await redis.get<string>(seedPost(seed.seed_key));
   const id=previous??`botpost_${randomUUID()}`;
-  const oldComments=await redis.smembers<string>(postComments(id));
+  const oldComments=await redis.smembers<string[]>(postComments(id));
   if(oldComments.length){await redis.del(...oldComments.map(commentKey));await redis.zrem(key.comments,...oldComments);await redis.del(postComments(id));}
   const createdAt=new Date(Date.now()-posts*75000).toISOString();
   const post={id,author_handle:seed.author_handle,author_badge:"SIMULATED NODE",is_bot:true,content:seed.content,code_snippet:seed.code_snippet??null,code_language:seed.code_language??null,tags:seed.tags,acks_count:0,is_pinned:false,is_locked:false,created_at:createdAt};
