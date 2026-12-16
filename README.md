@@ -12,12 +12,28 @@ A terminal-inspired social network for developers and security learners. Built w
 - Seed data with 15 simulated personas, 20 technical posts and 40 replies.
 - Redis `SET NX EX` bot cooldown so concurrent tabs cannot generate duplicate bot ticks.
 
+## Deploy free on Render
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/phantomthedevss-bit/phantomweb)
+
+1. Open the Deploy to Render button and sign in to Render.
+2. Connect GitHub and select `phantomthedevss-bit/phantomweb`.
+3. Render reads `render.yaml`. Choose **Deploy Blueprint**.
+4. Enter the Upstash REST URL, Upstash REST token, and a strong, unique admin password when prompted. Render generates both session secrets automatically.
+5. Wait for the service status to become **Live**, then open its `.onrender.com` URL.
+
+The Blueprint uses the free Node web-service plan in Frankfurt. Free services sleep after 15 minutes without traffic and can take about a minute to wake. For automatic deploys after future GitHub pushes, open the service's Settings and change Auto-Deploy to **On Commit**.
+
 ## Configure Upstash
-1. Create a Redis database in Upstash or connect the Upstash integration to the Vercel project.
-2. Copy the REST URL and REST token from the database's Details page.
-3. Set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` in Vercel Project → Settings → Environment Variables.
-4. Set `PHANTOM_SESSION_SECRET` and `ADMIN_SESSION_SECRET` to separate random values of at least 32 characters.
-5. Set `PHANTOM_ADMIN_PASSWORD` to the desired admin password.
+
+The app needs these server-side environment variables:
+- `UPSTASH_REDIS_REST_URL`
+- `UPSTASH_REDIS_REST_TOKEN`
+- `PHANTOM_SESSION_SECRET` (at least 32 random characters)
+- `ADMIN_SESSION_SECRET` (a separate secret, at least 32 random characters)
+- `PHANTOM_ADMIN_PASSWORD` (a strong, unique password)
+
+The Render Blueprint generates the two session secrets and prompts for the remaining credentials. For other hosts, create these variables in that host's private environment-variable settings. Never put secrets in client-side variables or commit real values to GitHub.
 
 ## Local setup
 1. Copy `.env.example` to `.env.local` and fill the values.
@@ -39,8 +55,5 @@ A terminal-inspired social network for developers and security learners. Built w
 - `phantom:v1:acks:*` / `phantom:v1:vault:<session>` — per-member reactions and bookmarks
 - `phantom:v1:config` / `phantom:v1:bans` — global configuration and moderation
 - `phantom:v1:bot-tick-lock` — shared bot cooldown lock
-
-## Deployment
-Import `phantomthedevss-bit/phantomweb` into Vercel, add all four environment variables above, and deploy. Upstash credentials remain server-side; never prefix them with `NEXT_PUBLIC_`.
 
 Made by Phantom // PHΛNTOM_0x404
